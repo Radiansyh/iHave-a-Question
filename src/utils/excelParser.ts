@@ -156,6 +156,46 @@ export function getCorrectAnswerDisplay(question: Question): string {
   return variants.length > 0 ? variants[0] : '-';
 }
 
+function parseEssayListItems(value: string): string[] {
+  return value
+    .split(/[,;]+/)
+    .map((item) => normalizeText(item))
+    .filter(Boolean);
+}
+
+function isEssayVariantMatch(userInput: string, expectedVariant: string): boolean {
+  const normalizedUser = normalizeText(userInput);
+  const normalizedVariant = normalizeText(expectedVariant);
+
+  if (!normalizedUser || !normalizedVariant) {
+    return false;
+  }
+
+  if (normalizedUser === normalizedVariant) {
+    return true;
+  }
+
+  // Jangan pecah angka desimal dengan koma (mis. "3,14") sebagai daftar item
+  if (/^-?\d+,\d+$/.test(normalizedVariant)) {
+    return false;
+  }
+
+  const expectedItems = parseEssayListItems(expectedVariant);
+  if (expectedItems.length <= 1) {
+    return false;
+  }
+
+  const userItems = parseEssayListItems(userInput);
+  if (userItems.length !== expectedItems.length) {
+    return false;
+  }
+
+  const sortedExpected = [...expectedItems].sort();
+  const sortedUser = [...userItems].sort();
+
+  return sortedExpected.every((item, idx) => item === sortedUser[idx]);
+}
+
 export function evaluateAnswer(
   question: Question,
   input: string
@@ -190,15 +230,15 @@ export function evaluateAnswer(
     };
   }
 
-  // Essai: trim + ignore case (dan mendukung alternatif jawaban dipisah "|")
-  const normalizedUser = normalizeText(input);
+  // Essai: trim + ignore case, mendukung alternatif dipisah "|", serta urutan fleksibel untuk daftar dipisah koma/titik koma
   const acceptedVariants = question.answer
     .split('|')
-    .map((variant) => normalizeText(variant))
+    .map((variant) => variant.trim())
     .filter(Boolean);
 
-  const isCorrect =
-    normalizedUser.length > 0 && acceptedVariants.includes(normalizedUser);
+  const isCorrect = acceptedVariants.some((variant) =>
+    isEssayVariantMatch(input, variant)
+  );
 
   return {
     isCorrect,
